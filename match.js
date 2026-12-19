@@ -78,7 +78,118 @@ const InvoiceMatch = (() => {
     return { deposit, rows };
   }
 
-  return { parse, dollars, InputError, MAX_BYTES };
+  // Each value counts identity-distinct subsets of the processed rows.
+  // Freeze the previous layer so a row cannot pay for itself twice.
+  function counts(rows, target) {
+    const ways = new Map([[0n, 1n]]);
+    let visits = 0;
+    for (const { amount } of rows) {
+      if (amount > target) continue;
+      visits += ways.size;
+      if (visits > 3000000) tooLarge();
+      for (const [sum, count] of Array.from(ways)) {
+        const next = sum + amount;
+        if (next > target) continue;
+        ways.set(next, (ways.get(next) || 0n) + count);
+        if (ways.size > 120000) tooLarge();
+      }
+    }
+    return ways;
+  }
+
+  function tooLarge() {
+    throw new InputError('COMPLEXITY',
+      'Too many candidate totals. Confirm specific invoices or check a smaller complete batch.');
+  }
+
+  // F(s) counts all subsets, G(s) those excluding one particular invoice of value a.
+  // F(s) = G(s) + G(s-a). The count including that invoice is G(target-a).
+  function including(ways, target, amount) {
+    let answer = 0n;
+    let sign = 1n;
+    for (let sum = target - amount; sum >= 0n; sum -= amount) {
+      const all = ways.get(sum);
+      if (!all) break; // G(sum) is zero too. No need to scan a huge empty gap.
+      answer += sign * all;
+      sign = -sign;
+    }
+    return answer;
+  }
+
+  // Remove the question row, then keep just the first way to reach each sum.
+  // Both answers use this same map. Its states are a subset of the first pass.
+  function examples(rows, open, target, invert, ask) {
+    const path = new Map([[0n, null]]);
+    for (const row of open) {
+      if (row.id === ask || row.amount > target) continue;
+      for (const sum of Array.from(path.keys())) {
+        const next = sum + row.amount;
+        if (next <= target && !path.has(next)) path.set(next, row);
+      }
+    }
+    const question = open.find(row => row.id === ask);
+    return (ask ? [true, false] : [null]).map(answer => {
+      const picked = new Set();
+      let sum = target;
+      if (question && answer !== invert) {
+        picked.add(ask);
+        sum -= question.amount;
+      }
+      while (sum > 0n) {
+        const row = path.get(sum);
+        picked.add(row.id);
+        sum -= row.amount;
+      }
+      const ids = rows.filter(row => row.known ?? (picked.has(row.id) !== invert))
+        .map(row => row.id);
+      return { answer, ids };
+    });
+  }
+
+  function analyze(text) {
+    const { deposit, rows } = parse(text);
+    const open = rows.filter(row => row.known === null);
+    let remaining = deposit;
+    let available = 0n;
+    for (const row of rows) {
+      if (row.known === true) remaining -= row.amount;
+      if (row.known === null) available += row.amount;
+    }
+
+    // Choosing a subset and choosing its complement are in one-to-one correspondence.
+    // Count the smaller total, then translate everything back to included invoices.
+    const invert = remaining > available - remaining;
+    const target = invert ? available - remaining : remaining;
+    const ways = target < 0n ? new Map() : counts(open, target);
+    const total = ways.get(target) || 0n;
+    const cache = new Map();
+    let question = null;
+    let balance = 0n;
+    const invoices = rows.map(({ id, amount, known }) => {
+      let uses = known ? total : 0n;
+      if (total && known === null) {
+        if (!cache.has(amount)) cache.set(amount, including(ways, target, amount));
+        uses = invert ? total - cache.get(amount) : cache.get(amount);
+      }
+      const other = total - uses;
+      const smaller = uses < other ? uses : other;
+      // Maximize the smaller side, so even the less helpful answer eliminates it.
+      // Rows are in ID order. Keep the first question on ties.
+      if (smaller > balance) {
+        balance = smaller;
+        question = { id, yes: String(uses), no: String(other), guaranteedRemoved: String(smaller) };
+      }
+      const role = !total ? 'unresolved' : !uses ? 'never' : !other ? 'always' : 'sometimes';
+      return { id, amount: dollars(amount), known, uses: String(uses), role };
+    });
+    const status = !total ? 'no-match' : total === 1n ? 'unique' : 'ambiguous';
+    return {
+      status, deposit: dollars(deposit), matches: String(total), invoices, question,
+      examples: total ? examples(rows, open, target, invert, question?.id) : []
+    };
+  }
+
+  return { parse, dollars, analyze, InputError, MAX_BYTES };
 })();
 
 if (typeof module === 'object') module.exports = InvoiceMatch;

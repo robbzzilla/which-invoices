@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Reconcile one USD deposit with whole invoices. See which IDs must appear and what to ask next. Runs offline.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Which Invoices Fit?</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="match.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap row">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true" width="37" height="37">
+          <rect width="36" height="36" rx="9" fill="#12483e"/>
+          <path d="M10 7h16v22l-4-2-4 2-4-2-4 2Z" fill="#f5f5ef"/>
+          <path d="M14 13h8M14 17h4" stroke="#12483e" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="m17 21 2 2 4-5" fill="none" stroke="#146951" stroke-width="1.9" stroke-linecap="round"/>
+        </svg>
+        Which Invoices Fit?
+      </div>
+      <div class="privacy"><span aria-hidden="true"></span> Runs locally <b>·</b> USD</div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>Match a deposit</h1>
+      <p>Find the combinations of whole invoices that add up exactly. Check the result against the payer’s records.</p>
+    </div>
+    <noscript>This page needs JavaScript. You can also run the command-line version using Node.js.</noscript>
+    <div class="layout">
+      <aside>
+        <section class="panel entry" aria-labelledby="batch-label">
+          <div class="row">
+            <h2 id="batch-label"><label for="batch">Batch details</label></h2>
+            <button id="sample" class="link">Load example</button>
+          </div>
+          <p class="help" id="format">Deposit on the first line, then one invoice ID and amount per line.</p>
+          <textarea id="batch" rows="11" autocapitalize="off" autocomplete="off" spellcheck="false" autocorrect="off" aria-describedby="format context">684.95
+INV-401 34.95
+INV-402 50.00
+INV-403 125.00
+INV-404 150.00
+INV-405 175.00
+INV-406 300.00
+INV-407 350.00
+INV-408 375.00
+INV-409 475.00
+INV-410 255.01</textarea>
+          <div class="row hint"><span id="context">Fictional example</span><span>Ctrl + Enter</span></div>
+          <button id="run" class="primary">Check deposit <span aria-hidden="true">→</span></button>
+          <details>
+            <summary>Input rules and limits</summary>
+            <p>Use plain USD amounts like <code>43.25</code>. Omit currency symbols and commas. Enter a nonnegative deposit and positive invoices.</p>
+            <p>IDs are case-sensitive. Use 1–32 ASCII letters, digits, hyphens, dots or underscores. Start with a letter or digit. Separate fields with tabs or spaces.</p>
+            <p>Use <code>+ A 20</code> for an invoice confirmed in the deposit and <code>- B 15</code> for one confirmed out. Leave unknown rows unmarked.</p>
+            <p>Up to 200 invoices, 65,536 bytes, 16 digits before the decimal and two after. Complex batches can reach a work limit.</p>
+          </details>
+        </section>
+        <p class="small">Use anonymous IDs. No fees, discounts, partial payments, credits or currency conversion are modeled.</p>
+      </aside>
+      <section class="panel outcome" aria-label="Deposit analysis">
+        <div id="notice" role="status" tabindex="-1" hidden></div>
+        <div id="report" hidden>
+          <div class="row headline" tabindex="-1" id="headline">
+            <div>
+              <div class="eyebrow" id="totalLabel"></div>
+              <h2 id="count" aria-live="polite"></h2>
+            </div>
+            <button id="download" class="outline">Save JSON</button>
+          </div>
+          <section id="decision" aria-labelledby="ask">
+            <div id="decisionTag" class="eyebrow"></div>
+            <h3 id="ask"></h3>
+            <p id="explain"></p>
+            <div class="choices" id="choices">
+              <button id="yes"></button>
+              <button id="no"></button>
+            </div>
+          </section>
+          <button id="undo" class="undo" hidden>Undo last answer</button>
+          <details id="proof">
+            <summary id="proofLabel">Compare two possible matches</summary>
+            <div id="witnesses"></div>
+          </details>
+          <section id="breakdown" aria-labelledby="breakdownTitle">
+            <h3 id="breakdownTitle">Invoice breakdown</h3>
+            <p class="help" id="legend">Each count shows how many exact matches contain the invoice.</p>
+            <table aria-describedby="legend">
+              <thead><tr><th scope="col">Invoice</th><th scope="col">Amount</th><th scope="col">Matches</th><th scope="col">Included</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </section>
+        </div>
+      </section>
+    </div>
+    <footer>One deposit, one currency, each invoice at most once. An exact sum alone cannot establish that a payment settled.</footer>
+  </main>
+</body>
+</html>
